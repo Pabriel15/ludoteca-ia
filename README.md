@@ -112,7 +112,7 @@ Cerebras puede estar sujeto a cuotas y límites de velocidad de la cuenta.
 
 ## Entrega
 
-- **Aplicación pública:** pendiente de completar la configuración de credenciales y publicar.
+- **Aplicación pública:** https://ludoteca-ia-production.up.railway.app/ (muestra el acceso en español; faltan las credenciales de Cerebras y Supabase para probar el chat).
 - **Repositorio público:** https://github.com/Pabriel15/ludoteca-ia
 - **Usuario de prueba:** pendiente de crear en Supabase; comparte la contraseña con el docente
   por un canal privado, nunca en este repositorio.
