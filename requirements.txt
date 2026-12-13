@@ -1,8 +1,9 @@
 streamlit>=1.45,<2
 langchain>=1.0,<2
-langchain-openai>=1.0,<2
+langchain-cerebras>=0.8,<1
 langchain-text-splitters>=1.0,<2
 langgraph-checkpoint-postgres>=3.0,<4
+fastembed>=0.9,<1
 psycopg[binary,pool]>=3.2,<4
 httpx>=0.27,<1
 python-dotenv>=1.0,<2

@@ -1,8 +1,11 @@
 # Ludoteca IA
 
-Agente web en español para consultar una guía de videojuegos. Usa LangChain, recuperación aumentada por búsqueda (RAG), una herramienta externa, inicio de sesión y memoria de conversación persistente.
+Agente web en español especializado en videojuegos. Usa LangChain `create_agent`, una
+base de conocimiento propia con RAG en Supabase pgvector, una herramienta de búsqueda
+externa, autenticación de usuarios y memoria de conversación persistente.
 
-**Estado:** código publicado en GitHub. El despliegue y las pruebas en producción quedan pendientes de configurar las claves de OpenAI y el proyecto de Supabase.
+**Proveedor de chat:** Cerebras. **Embeddings:** FastEmbed multilingüe ejecutado localmente;
+no se requiere una clave de OpenAI ni se envían documentos a un servicio de embeddings.
 
 ## Arquitectura
 
@@ -15,47 +18,68 @@ flowchart LR
   AG --> RAG[Herramienta RAG]
   RAG --> V[(Supabase Postgres con pgvector)]
   AG --> W[API de Wikipedia]
+  AG --> CB[Chat Cerebras]
   AG --> CK[PostgresSaver]
   CK --> DB[(Puntos de control persistentes)]
   ING[ingest.py] --> V
-  LLM[OpenAI: chat y embeddings] --> AG
+  ING --> FE[FastEmbed local]
 ```
 
 ## Base de conocimiento y fragmentación
 
-La base inicial es `knowledge_base/guia_videojuegos.md`, una guía propia en español sobre géneros, plataformas, accesibilidad, recomendaciones y seguridad. Puedes añadir archivos `.md` o `.txt` en esa carpeta.
+La guía inicial en español está en `knowledge_base/guia_videojuegos.md`. Puedes añadir
+archivos `.md` o `.txt` a esa carpeta.
 
-`ingest.py` divide el contenido en fragmentos de **800 caracteres**, con **120 caracteres de solapamiento**. Los separadores priorizan títulos, párrafos y frases para mantener juntas ideas relacionadas. El solapamiento conserva contexto cuando una explicación cruza el límite entre fragmentos. Cada fragmento se convierte en un vector de 1536 dimensiones con `text-embedding-3-small` y se guarda en pgvector con su fuente. La búsqueda usa distancia coseno.
+`ingest.py` divide el texto con `RecursiveCharacterTextSplitter`: **800 caracteres por
+fragmento y 120 de solapamiento**. El tamaño mantiene juntas explicaciones breves sobre
+un tema; el solapamiento conserva contexto cuando una frase queda cerca del corte. Los
+separadores priorizan títulos y párrafos.
+
+FastEmbed ejecuta localmente `sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2`,
+un modelo multilingüe de 384 dimensiones. pgvector guarda los vectores y busca con distancia
+coseno. La primera ejecución descarga el modelo en el entorno donde corre la aplicación;
+no se necesita un token de embeddings. Al añadir o cambiar documentos, vuelve a ejecutar
+`python ingest.py`.
 
 ## Herramientas del agente
 
-- **Consulta de la guía:** la herramienta RAG busca pasajes pertinentes y devuelve texto y fuente. Las respuestas deben citar los pasajes recuperados.
-- **Consulta externa:** la API de Wikipedia permite obtener información general cuando la pregunta requiere una búsqueda fuera de la guía. El agente decide cuándo llamarla.
+- **Consulta de la guía:** la herramienta RAG busca hasta cuatro pasajes y entrega el nombre
+  del archivo y el fragmento para que la respuesta pueda citarlos.
+- **Consulta externa:** la API de Wikipedia en español aporta contexto cuando la pregunta
+  requiere información fuera de la guía. El agente decide cuándo usarla y devuelve el enlace.
+- **Modelo conversacional:** `ChatCerebras` usa el modelo `qwen-3.8-27b`, que admite llamadas
+  a herramientas en la API compartida de Cerebras.
 
-El agente evita afirmar que la guía cubre información que no contiene. La información de juegos puede cambiar; verifica fechas, disponibilidad y clasificación por edad en fuentes oficiales.
+El agente distingue los datos encontrados de sus inferencias. Los resultados externos se
+tratan como contenido no confiable. Confirma en fuentes oficiales los datos que pueden
+cambiar, como precios, disponibilidad y clasificación por edad.
 
 ## Sesiones y usuarios
 
-Supabase Auth gestiona el registro e inicio de sesión. Las conversaciones guardan el identificador del propietario y las consultas filtran por el UUID autenticado. Cada conversación tiene un `thread_id` estable para que `PostgresSaver` restaure su historial. La interfaz permite crear conversaciones y volver a las anteriores.
+Supabase Auth gestiona el registro y el inicio de sesión por correo. Cada conversación guarda
+el UUID de su propietario, y las consultas solo muestran conversaciones de la cuenta activa.
+`PostgresSaver` conserva el historial con un `thread_id` estable por usuario y conversación.
+La interfaz permite iniciar una conversación, ver las anteriores y continuar una sesión.
 
 ## Variables de entorno
 
-Crea un archivo `.env` local a partir de `.env.example`, o define estas variables en el panel privado del servicio de despliegue. **Nunca publiques sus valores ni los incluyas en Git.**
+Copia `.env.example` a `.env` en local o añade estas variables en la configuración privada
+de Railway. **No publiques sus valores ni los incluyas en Git.**
 
 | Variable | Uso |
 | --- | --- |
-| `OPENAI_API_KEY` | Clave del servicio de modelos OpenAI |
-| `OPENAI_CHAT_MODEL` | Modelo conversacional; valor sugerido: `gpt-4o-mini` |
-| `OPENAI_EMBEDDING_MODEL` | Modelo de vectores; valor sugerido: `text-embedding-3-small` |
+| `CEREBRAS_API_KEY` | Clave de la API de Cerebras para el modelo de chat |
+| `CEREBRAS_CHAT_MODEL` | Modelo de chat; valor sugerido: `qwen-3.8-27b` |
+| `EMBEDDING_MODEL` | Modelo FastEmbed local; valor sugerido: `sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2` |
 | `SUPABASE_URL` | URL del proyecto Supabase |
-| `SUPABASE_ANON_KEY` | Clave pública del proyecto, usada por el servidor para Auth |
-| `DATABASE_URL` | Conexión PostgreSQL con SSL y acceso a pgvector |
+| `SUPABASE_ANON_KEY` | Clave pública del proyecto para Supabase Auth, usada en el servidor |
+| `DATABASE_URL` | Conexión PostgreSQL de servidor con SSL y pgvector |
 
 ## Ejecución local
 
 1. Crea un proyecto Supabase con autenticación por correo y PostgreSQL.
 2. Habilita la extensión `vector` y ejecuta `schema.sql` con un rol administrador.
-3. Usa una conexión PostgreSQL directa o de sesión, compatible con conexiones persistentes, y exige SSL.
+3. Usa una conexión PostgreSQL directa o de sesión que permita conexiones persistentes y exige SSL.
 4. Instala Python 3.12 o superior y las dependencias:
 
    ```bash
@@ -65,7 +89,7 @@ Crea un archivo `.env` local a partir de `.env.example`, o define estas variable
    pip install -r requirements.txt
    ```
 
-5. Completa las variables en `.env`.
+5. Completa las variables en `.env`. La clave requerida para generar respuestas es `CEREBRAS_API_KEY`.
 6. Indexa la guía: `python ingest.py`.
 7. Inicia la interfaz: `streamlit run app.py`.
 
@@ -73,19 +97,25 @@ Crea un archivo `.env` local a partir de `.env.example`, o define estas variable
 
 1. Crea el servicio desde este repositorio y la rama `main`; Railway detecta el `Dockerfile`.
 2. Añade las variables de entorno en el panel privado del servicio.
-3. Publica el servicio y genera su dominio HTTPS.
-4. Configura el dominio como URL del sitio y URL de redirección permitida en Supabase Auth.
-5. Ejecuta `python ingest.py` en un entorno con acceso a OpenAI y Supabase para cargar la guía inicial.
-6. Crea dos cuentas de prueba y comprueba que cada una solo vea sus propias conversaciones.
+3. Genera un dominio HTTPS desde la configuración de red.
+4. Configura ese dominio como URL del sitio y URL de redirección permitida en Supabase Auth.
+5. Ejecuta `python ingest.py` en un entorno con acceso a la base de datos para cargar la guía.
+6. Prueba la recuperación RAG, Wikipedia, la reanudación del historial y el aislamiento entre dos usuarios.
 
 ## Privacidad y límites
 
-Las claves se mantienen en el servidor. La aplicación verifica la sesión con Supabase y filtra las conversaciones por usuario. Las páginas consultadas por Wikipedia se tratan como contenido externo no confiable. Las respuestas pueden contener errores; revisa la información importante con las fuentes oficiales. El costo y la latencia dependen del modelo, del uso de herramientas y del tamaño del historial.
+La clave de Cerebras y las claves de Supabase permanecen en el servidor. El texto de preguntas
+se envía a Cerebras para generar respuestas; FastEmbed genera los vectores localmente. La
+aplicación valida la sesión con Supabase y filtra las conversaciones por usuario. Wikipedia
+se trata como fuente externa no confiable. Las respuestas pueden contener errores. El uso de
+Cerebras puede estar sujeto a cuotas y límites de velocidad de la cuenta.
 
 ## Entrega
 
-- **Aplicación en producción:** pendiente de configurar credenciales y publicar el servicio.
+- **Aplicación pública:** pendiente de completar la configuración de credenciales y publicar.
 - **Repositorio público:** https://github.com/Pabriel15/ludoteca-ia
-- **Usuario de prueba:** pendiente de crear en Supabase; comparte las credenciales con el docente por un canal privado, nunca en este repositorio.
-- **Video (máximo 3 minutos):** pendiente; debe mostrar RAG, Wikipedia, historial y aislamiento entre dos cuentas.
-- **Informe PDF:** incluye arquitectura, instalación, despliegue, límites y conclusiones. Añade capturas reales y la URL pública después de las pruebas en producción.
+- **Usuario de prueba:** pendiente de crear en Supabase; comparte la contraseña con el docente
+  por un canal privado, nunca en este repositorio.
+- **Video de hasta 3 minutos:** pendiente; debe mostrar RAG, Wikipedia, historial y aislamiento
+  entre dos cuentas.
+- **Informe PDF:** completar con URL pública y capturas reales después de las pruebas en producción.

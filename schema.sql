@@ -16,7 +16,7 @@ CREATE TABLE IF NOT EXISTS public.game_chunks (
     source TEXT NOT NULL,
     chunk_index INTEGER NOT NULL,
     content TEXT NOT NULL,
-    embedding VECTOR(1536) NOT NULL,
+    embedding VECTOR(384) NOT NULL,
     UNIQUE (source, chunk_index)
 );
 CREATE INDEX IF NOT EXISTS game_chunks_embedding_idx

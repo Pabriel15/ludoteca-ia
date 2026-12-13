@@ -5,17 +5,17 @@ from __future__ import annotations
 import os
 import html
 import re
-from functools import lru_cache
 from typing import Any
 from urllib.parse import quote
 
 import httpx
 from langchain.agents import create_agent
+from langchain_cerebras import ChatCerebras
 from langchain.tools import tool
-from langchain_openai import ChatOpenAI, OpenAIEmbeddings
 from langgraph.checkpoint.postgres import PostgresSaver
 from psycopg_pool import ConnectionPool
 
+from embeddings import as_vector, get_embeddings
 from persistence import db_pool, owns_conversation, touch_conversation
 
 
@@ -33,20 +33,8 @@ modificar cuentas. Para temas sensibles sobre edad o salud, ofrece orientación 
 y recomienda consultar a un adulto de confianza o un profesional cuando corresponda."""
 
 
-@lru_cache(maxsize=1)
-def embeddings() -> OpenAIEmbeddings:
-    return OpenAIEmbeddings(
-        model=os.getenv("OPENAI_EMBEDDING_MODEL", "text-embedding-3-small"),
-        api_key=os.environ["OPENAI_API_KEY"],
-    )
-
-
-def _as_vector(values: list[float]) -> str:
-    return "[" + ",".join(f"{value:.9f}" for value in values) + "]"
-
-
 def _retrieve(query: str) -> list[dict[str, Any]]:
-    vector = _as_vector(embeddings().embed_query(query))
+    vector = as_vector(get_embeddings().embed_query(query))
     with db_pool().connection() as conn:
         return conn.execute(
             "SELECT source, chunk_index, content, 1 - (embedding <=> %s::vector) AS similarity "
@@ -99,10 +87,10 @@ def _checkpointer() -> PostgresSaver:
 
 @lru_cache(maxsize=1)
 def _agent():
-    model = ChatOpenAI(
-        model=os.getenv("OPENAI_CHAT_MODEL", "gpt-4o-mini"),
+    model = ChatCerebras(
+        model=os.getenv("CEREBRAS_CHAT_MODEL", "qwen-3.8-27b"),
         temperature=0.2,
-        api_key=os.environ["OPENAI_API_KEY"],
+        api_key=os.environ["CEREBRAS_API_KEY"],
     )
     return create_agent(
         model=model,

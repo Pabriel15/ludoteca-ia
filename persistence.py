@@ -87,7 +87,7 @@ def db_pool() -> ConnectionPool:
                 source TEXT NOT NULL,
                 chunk_index INTEGER NOT NULL,
                 content TEXT NOT NULL,
-                embedding VECTOR(1536) NOT NULL,
+                embedding VECTOR(384) NOT NULL,
                 UNIQUE (source, chunk_index)
             )
         """)
