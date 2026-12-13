@@ -1,86 +1,91 @@
 # Ludoteca IA
 
-Agente web en español especializado en videojuegos. Combina LangChain `create_agent`,
-RAG sobre Supabase Postgres/pgvector, una herramienta de consulta externa a Wikipedia,
-autenticación de Supabase y conversaciones persistentes con `PostgresSaver`.
+Agente web en español para consultar una guía de videojuegos. Usa LangChain, recuperación aumentada por búsqueda (RAG), una herramienta externa, inicio de sesión y memoria de conversación persistente.
+
+**Estado:** código publicado en GitHub. El despliegue y las pruebas en producción quedan pendientes de configurar las claves de OpenAI y el proyecto de Supabase.
 
 ## Arquitectura
 
 ```mermaid
 flowchart LR
-  U[Usuario] --> UI[Streamlit]
+  U[Usuario] --> UI[Interfaz Streamlit]
   UI --> AUTH[Autenticación Supabase]
-  UI --> APP[Agente LangChain create_agent]
-  APP --> RAG[Herramienta RAG]
-  RAG --> V[(Supabase Postgres + pgvector)]
-  APP --> W[Wikipedia API]
-  APP --> CK[PostgresSaver]
-  CK --> DB[(Puntos de control en Postgres)]
-  UI --> META[Conversaciones con owner_id]
-  META --> DB
+  UI --> META[Conversaciones filtradas por usuario]
+  UI --> AG[Agente LangChain create_agent]
+  AG --> RAG[Herramienta RAG]
+  RAG --> V[(Supabase Postgres con pgvector)]
+  AG --> W[API de Wikipedia]
+  AG --> CK[PostgresSaver]
+  CK --> DB[(Puntos de control persistentes)]
   ING[ingest.py] --> V
-  LLM[Modelo y vectores de OpenAI] --> APP
+  LLM[OpenAI: chat y embeddings] --> AG
 ```
 
 ## Base de conocimiento y fragmentación
 
-El material inicial está en `knowledge_base/guia_videojuegos.md`; puedes agregar archivos
-`.md` o `.txt` en esa carpeta. `ingest.py` usa `RecursiveCharacterTextSplitter` con
-800 caracteres por fragmento y 120 caracteres de solapamiento. Este tamaño mantiene juntas
-explicaciones breves sobre una idea; el solapamiento conserva términos que cruzan los límites.
-Los separadores priorizan títulos y párrafos. `text-embedding-3-small` genera vectores
-de 1536 dimensiones y pgvector los consulta por distancia coseno. Ejecuta la indexación al
-añadir o reemplazar documentos.
+La base inicial es `knowledge_base/guia_videojuegos.md`, una guía propia en español sobre géneros, plataformas, accesibilidad, recomendaciones y seguridad. Puedes añadir archivos `.md` o `.txt` en esa carpeta.
+
+`ingest.py` divide el contenido en fragmentos de **800 caracteres**, con **120 caracteres de solapamiento**. Los separadores priorizan títulos, párrafos y frases para mantener juntas ideas relacionadas. El solapamiento conserva contexto cuando una explicación cruza el límite entre fragmentos. Cada fragmento se convierte en un vector de 1536 dimensiones con `text-embedding-3-small` y se guarda en pgvector con su fuente. La búsqueda usa distancia coseno.
+
+## Herramientas del agente
+
+- **Consulta de la guía:** la herramienta RAG busca pasajes pertinentes y devuelve texto y fuente. Las respuestas deben citar los pasajes recuperados.
+- **Consulta externa:** la API de Wikipedia permite obtener información general cuando la pregunta requiere una búsqueda fuera de la guía. El agente decide cuándo llamarla.
+
+El agente evita afirmar que la guía cubre información que no contiene. La información de juegos puede cambiar; verifica fechas, disponibilidad y clasificación por edad en fuentes oficiales.
+
+## Sesiones y usuarios
+
+Supabase Auth gestiona el registro e inicio de sesión. Las conversaciones guardan el identificador del propietario y las consultas filtran por el UUID autenticado. Cada conversación tiene un `thread_id` estable para que `PostgresSaver` restaure su historial. La interfaz permite crear conversaciones y volver a las anteriores.
 
 ## Variables de entorno
 
-Duplica `.env.example` como `.env` para local o carga los nombres en la configuración segura
-del proveedor. Nunca subas valores secretos al repositorio.
+Crea un archivo `.env` local a partir de `.env.example`, o define estas variables en el panel privado del servicio de despliegue. **Nunca publiques sus valores ni los incluyas en Git.**
 
 | Variable | Uso |
 | --- | --- |
-| `OPENAI_API_KEY` | Acceso al modelo de OpenAI |
-| `OPENAI_CHAT_MODEL` | Modelo conversacional; por defecto `gpt-4o-mini` |
-| `OPENAI_EMBEDDING_MODEL` | Modelo para generar vectores; por defecto `text-embedding-3-small` |
+| `OPENAI_API_KEY` | Clave del servicio de modelos OpenAI |
+| `OPENAI_CHAT_MODEL` | Modelo conversacional; valor sugerido: `gpt-4o-mini` |
+| `OPENAI_EMBEDDING_MODEL` | Modelo de vectores; valor sugerido: `text-embedding-3-small` |
 | `SUPABASE_URL` | URL del proyecto Supabase |
-| `SUPABASE_ANON_KEY` | Clave pública para Supabase Auth; se usa solo en servidor |
-| `DATABASE_URL` | Conexión Postgres de servidor con extensión `vector` |
+| `SUPABASE_ANON_KEY` | Clave pública del proyecto, usada por el servidor para Auth |
+| `DATABASE_URL` | Conexión PostgreSQL con SSL y acceso a pgvector |
 
 ## Ejecución local
 
-1. Crea un proyecto Supabase con autenticación por correo habilitada y PostgreSQL.
-2. Habilita pgvector y ejecuta `schema.sql` como administrador de base de datos. La app
-   también asegura la creación de sus tablas al arrancar.
-3. Usa una conexión Postgres directa o de sesión, apta para conexiones persistentes. En
-   Supabase, configura SSL requerido.
-4. Instala Python 3.12 o superior, crea un entorno virtual y ejecuta `pip install -r requirements.txt`.
-5. Copia `.env.example` a `.env` y completa allí las variables. La app carga ese archivo al iniciar; no lo subas a GitHub.
-6. Ejecuta `streamlit run app.py`.
-7. En otra terminal, ejecuta `python ingest.py` para cargar la guía a pgvector.
+1. Crea un proyecto Supabase con autenticación por correo y PostgreSQL.
+2. Habilita la extensión `vector` y ejecuta `schema.sql` con un rol administrador.
+3. Usa una conexión PostgreSQL directa o de sesión, compatible con conexiones persistentes, y exige SSL.
+4. Instala Python 3.12 o superior y las dependencias:
+
+   ```bash
+   python -m venv .venv
+   # Windows: .venv\Scripts\Activate.ps1
+   # macOS/Linux: source .venv/bin/activate
+   pip install -r requirements.txt
+   ```
+
+5. Completa las variables en `.env`.
+6. Indexa la guía: `python ingest.py`.
+7. Inicia la interfaz: `streamlit run app.py`.
 
 ## Despliegue en Railway
 
-1. Sube este repositorio a GitHub y crea un servicio Railway desde el repositorio.
-2. Railway detecta el `Dockerfile`. Añade las variables indicadas en la tabla al entorno del servicio.
-3. Genera un dominio público desde la configuración de red de Railway.
-4. En la autenticación de Supabase, configura el dominio como URL del sitio y URL permitida.
-5. Ejecuta `python ingest.py` desde el entorno con acceso a la base de datos para indexar la guía.
-6. Crea dos usuarios desde la interfaz y verifica que cada cuenta vea únicamente sus conversaciones.
+1. Crea el servicio desde este repositorio y la rama `main`; Railway detecta el `Dockerfile`.
+2. Añade las variables de entorno en el panel privado del servicio.
+3. Publica el servicio y genera su dominio HTTPS.
+4. Configura el dominio como URL del sitio y URL de redirección permitida en Supabase Auth.
+5. Ejecuta `python ingest.py` en un entorno con acceso a OpenAI y Supabase para cargar la guía inicial.
+6. Crea dos cuentas de prueba y comprueba que cada una solo vea sus propias conversaciones.
 
 ## Privacidad y límites
 
-Las credenciales y las llamadas al modelo permanecen del lado del servidor. Supabase Auth
-verifica el token; las consultas de conversación filtran por el UUID del usuario, y el
-mecanismo de memoria persistente usa un `thread_id` compuesto por usuario y conversación.
-No compartas datos personales en preguntas. Los resultados web se tratan como contenido no confiable. Las
-respuestas del modelo pueden contener errores; revisa fechas y clasificaciones con fuentes
-oficiales. Latencia y costo dependen del modelo, el número de llamadas a herramientas y el
-tamaño del historial.
+Las claves se mantienen en el servidor. La aplicación verifica la sesión con Supabase y filtra las conversaciones por usuario. Las páginas consultadas por Wikipedia se tratan como contenido externo no confiable. Las respuestas pueden contener errores; revisa la información importante con las fuentes oficiales. El costo y la latencia dependen del modelo, del uso de herramientas y del tamaño del historial.
 
-## Pendientes de publicación para la entrega
+## Entrega
 
-- URL de producción: completar después del despliegue.
-- Repositorio: completar al publicar el proyecto en GitHub.
-- Usuario de prueba: crear en Supabase; compartir por un canal privado con el docente.
-- Video de hasta 3 minutos: grabar RAG, búsqueda externa, historial y aislamiento entre dos cuentas.
-- Evidencias: incorporar capturas reales de cada prueba en el informe PDF.
+- **Aplicación en producción:** pendiente de configurar credenciales y publicar el servicio.
+- **Repositorio público:** https://github.com/Pabriel15/ludoteca-ia
+- **Usuario de prueba:** pendiente de crear en Supabase; comparte las credenciales con el docente por un canal privado, nunca en este repositorio.
+- **Video (máximo 3 minutos):** pendiente; debe mostrar RAG, Wikipedia, historial y aislamiento entre dos cuentas.
+- **Informe PDF:** incluye arquitectura, instalación, despliegue, límites y conclusiones. Añade capturas reales y la URL pública después de las pruebas en producción.
