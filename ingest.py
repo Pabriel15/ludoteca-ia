@@ -22,21 +22,28 @@ def main() -> None:
     files = sorted([*BASE.glob("*.md"), *BASE.glob("*.txt")])
     if not files:
         raise SystemExit(f"No hay archivos .md o .txt en {BASE}")
-    records = []
+    total_chunks = 0
     for path in files:
         text = path.read_text(encoding="utf-8").strip()
-        for index, chunk in enumerate(SPLITTER.split_text(text)):
-            records.append((path.name, index, chunk))
-    vectors = get_embeddings().embed_documents([chunk for _, _, chunk in records])
-    with db_pool().connection() as conn:
-        conn.execute("DELETE FROM public.game_chunks")
-        for (source, index, chunk), vector in zip(records, vectors, strict=True):
+        chunks = SPLITTER.split_text(text)
+        vectors = get_embeddings().embed_documents(chunks)
+        with db_pool().connection() as conn, conn.transaction():
+            # Retira solo fragmentos sobrantes de este archivo si fue acortado.
+            # No borra las fuentes de conocimiento de otros documentos.
             conn.execute(
-                "INSERT INTO public.game_chunks (source, chunk_index, content, embedding) "
-                "VALUES (%s, %s, %s, %s::vector)",
-                (source, index, chunk, as_vector(vector)),
+                "DELETE FROM public.game_chunks WHERE source = %s AND chunk_index >= %s",
+                (path.name, len(chunks)),
             )
-    print(f"Indexados {len(records)} fragmentos desde {len(files)} archivos.")
+            for index, (chunk, vector) in enumerate(zip(chunks, vectors, strict=True)):
+                conn.execute(
+                    "INSERT INTO public.game_chunks (source, chunk_index, content, embedding) "
+                    "VALUES (%s, %s, %s, %s::vector) "
+                    "ON CONFLICT (source, chunk_index) DO UPDATE "
+                    "SET content = EXCLUDED.content, embedding = EXCLUDED.embedding",
+                    (path.name, index, chunk, as_vector(vector)),
+                )
+        total_chunks += len(chunks)
+    print(f"Indexados {total_chunks} fragmentos desde {len(files)} archivos.")
 
 
 if __name__ == "__main__":
