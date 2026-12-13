@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 import html
 import re
+from functools import lru_cache
 from typing import Any
 from urllib.parse import quote
 
