@@ -110,12 +110,21 @@ aplicación valida la sesión con Supabase y filtra las conversaciones por usuar
 se trata como fuente externa no confiable. Las respuestas pueden contener errores. El uso de
 Cerebras puede estar sujeto a cuotas y límites de velocidad de la cuenta.
 
+## Pruebas realizadas en producción
+
+El 12 de diciembre de 2026 se verificaron estas funciones en la aplicación publicada:
+
+- **RAG:** la pregunta sobre la diferencia entre género y mecánica recibió una respuesta con citas a guia_videojuegos.md.
+- **Herramienta externa:** la pregunta sobre quién desarrolló Hollow Knight devolvió enlaces de Wikipedia al juego y a Team Cherry.
+- **Historial:** al cambiar a otra conversación y volver, reaparecieron las preguntas y respuestas anteriores.
+- **Aislamiento de usuarios:** la cuenta A tenía conversaciones; la cuenta B inició con la lista vacía. Al crear una conversación para B, su lista mostró solo esa sesión.
+
+No se guardan correos ni contraseñas en este repositorio. Aún faltan las capturas de pantalla y publicar el video de demostración.
+
 ## Entrega
 
-- **Aplicación pública:** https://ludoteca-ia-production.up.railway.app/ (acceso en español; Railway ya tiene las variables necesarias y la guía inicial está indexada en 7 fragmentos).
+- **Aplicación pública:** https://ludoteca-ia-production.up.railway.app/ (interfaz en español; guía indexada en 7 fragmentos).
 - **Repositorio público:** https://github.com/Pabriel15/ludoteca-ia
-- **Usuario de prueba:** pendiente de crear y validar; comparte la contraseña con el docente
-  por un canal privado, nunca en este repositorio.
-- **Video de hasta 3 minutos:** pendiente; debe mostrar RAG, Wikipedia, historial y aislamiento
-  entre dos cuentas.
-- **Informe PDF:** incluye la URL pública y el estado actual; añade capturas reales después de las pruebas funcionales.
+- **Usuario de prueba:** dos cuentas distintas ya verificadas; comparte una credencial de evaluación con el docente por un canal privado, nunca en este repositorio.
+- **Video de hasta 3 minutos:** pendiente; el guion está preparado localmente. Debe mostrar RAG, Wikipedia, historial y aislamiento entre dos cuentas.
+- **Informe PDF:** incluye los resultados comprobados; falta incorporar las capturas reales.
