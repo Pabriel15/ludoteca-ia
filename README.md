@@ -14,9 +14,11 @@ flowchart LR
   U[Usuario] --> UI[Interfaz Streamlit]
   UI --> AUTH[Autenticación Supabase]
   UI --> META[Conversaciones filtradas por usuario]
+  UI --> DOCS[Documentos privados por usuario]
   UI --> AG[Agente LangChain create_agent]
   AG --> RAG[Herramienta RAG]
   RAG --> V[(Supabase Postgres con pgvector)]
+  DOCS --> V
   AG --> W[API de Wikipedia]
   AG --> CB[Chat Cerebras]
   AG --> CK[PostgresSaver]
@@ -40,6 +42,21 @@ un modelo multilingüe de 384 dimensiones. pgvector guarda los vectores y busca 
 coseno. La primera ejecución descarga el modelo en el entorno donde corre la aplicación;
 no se necesita un token de embeddings. Al añadir o cambiar documentos, vuelve a ejecutar
 `python ingest.py`.
+
+### Documentos personales
+
+En la sección **Mis documentos**, cada cuenta puede subir PDF con texto seleccionable, TXT o
+Markdown. La app guarda el original y sus fragmentos en PostgreSQL, muestra una vista previa
+del texto extraído y permite descargar el original. Después se pueden consultar desde **Chat**;
+la herramienta `buscar_documentos_subidos` recupera hasta cuatro pasajes y cita el archivo,
+la página (en PDF) y el fragmento. Las consultas, vistas previas y descargas siempre filtran
+por el UUID de la cuenta autenticada.
+
+Límites: 10 archivos por cuenta, 5 MB por archivo, hasta 250 páginas PDF y 500 000 caracteres
+extraídos. Se aceptan cargas de hasta 20 MB por lote. No se indexan PDF escaneados sin texto
+seleccionable. Los fragmentos usan el mismo modelo de embeddings y chunking descritos arriba.
+Las tablas privadas son `user_documents` y `user_document_chunks`, con RLS habilitado y acceso
+revocado para los roles públicos `anon` y `authenticated`.
 
 ## Herramientas del agente
 
@@ -105,10 +122,12 @@ de Railway. **No publiques sus valores ni los incluyas en Git.**
 ## Privacidad y límites
 
 La clave de Cerebras y las claves de Supabase permanecen en el servidor. El texto de preguntas
-se envía a Cerebras para generar respuestas; FastEmbed genera los vectores localmente. La
-aplicación valida la sesión con Supabase y filtra las conversaciones por usuario. Wikipedia
-se trata como fuente externa no confiable. Las respuestas pueden contener errores. El uso de
-Cerebras puede estar sujeto a cuotas y límites de velocidad de la cuenta.
+y los pasajes recuperados se envían a Cerebras para generar respuestas; FastEmbed genera los
+vectores localmente. Los archivos originales y el texto extraído se conservan en PostgreSQL.
+No subas documentos sensibles o que no tengas permiso de almacenar. La app valida la sesión
+con Supabase y filtra las conversaciones y documentos por usuario. Wikipedia se trata como
+fuente externa no confiable. Las respuestas pueden contener errores. El uso de Cerebras puede
+estar sujeto a cuotas y límites de velocidad de la cuenta.
 
 ## Pruebas realizadas en producción
 

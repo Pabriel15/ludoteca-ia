@@ -95,6 +95,45 @@ def db_pool() -> ConnectionPool:
             CREATE INDEX IF NOT EXISTS game_chunks_embedding_idx
             ON public.game_chunks USING hnsw (embedding vector_cosine_ops)
         """)
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS public.user_documents (
+                id UUID PRIMARY KEY,
+                owner_id UUID NOT NULL,
+                filename TEXT NOT NULL,
+                media_type TEXT NOT NULL,
+                file_size BIGINT NOT NULL,
+                sha256 CHAR(64) NOT NULL,
+                original_file BYTEA NOT NULL,
+                extracted_text TEXT NOT NULL,
+                created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+                UNIQUE (owner_id, sha256)
+            )
+        """)
+        conn.execute("""
+            CREATE INDEX IF NOT EXISTS user_documents_owner_created_idx
+            ON public.user_documents (owner_id, created_at DESC)
+        """)
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS public.user_document_chunks (
+                id BIGSERIAL PRIMARY KEY,
+                document_id UUID NOT NULL REFERENCES public.user_documents(id) ON DELETE CASCADE,
+                chunk_index INTEGER NOT NULL,
+                page_number INTEGER,
+                content TEXT NOT NULL,
+                embedding VECTOR(384) NOT NULL,
+                UNIQUE (document_id, chunk_index)
+            )
+        """)
+        conn.execute("""
+            CREATE INDEX IF NOT EXISTS user_document_chunks_embedding_idx
+            ON public.user_document_chunks USING hnsw (embedding vector_cosine_ops)
+        """)
+        # Supabase Auth roles must not be able to read these private files through the Data API.
+        conn.execute("ALTER TABLE public.user_documents ENABLE ROW LEVEL SECURITY")
+        conn.execute("ALTER TABLE public.user_document_chunks ENABLE ROW LEVEL SECURITY")
+        conn.execute("REVOKE ALL ON public.user_documents FROM anon, authenticated")
+        conn.execute("REVOKE ALL ON public.user_document_chunks FROM anon, authenticated")
+        conn.execute("REVOKE ALL ON SEQUENCE public.user_document_chunks_id_seq FROM anon, authenticated")
     return pool
 
 
